@@ -332,11 +332,11 @@ async def async_setup_entry(
 # ---------------------------------------------------------------------------
 
 
-LOCAL_MEDIA_ART_DIR = "media/cover_art"
+LOCAL_MEDIA_ART_DIR = "media/media_player_template"
 
 
 class _LocalMediaArtMixin:
-    """Serve cover art stored in ``<config>/media/cover_art`` through the media proxy.
+    """Serve cover art stored in ``<config>/media/media_player_template`` through the media proxy.
 
     A media image URL that is an absolute path inside that directory is read
     from disk and returned by the authenticated ``media_player_proxy`` view, so
