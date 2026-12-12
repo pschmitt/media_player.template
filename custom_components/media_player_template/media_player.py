@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import mimetypes
 import re
+from pathlib import Path
 from typing import Any
 
 import homeassistant.helpers.config_validation as cv
@@ -329,7 +332,53 @@ async def async_setup_entry(
 # ---------------------------------------------------------------------------
 
 
-class _MediaPlayerTemplateBase(TemplateEntity, MediaPlayerEntity):
+LOCAL_MEDIA_ART_DIR = "media_art"
+
+
+class _LocalMediaArtMixin:
+    """Serve cover art stored in ``<config>/media_art`` through the media proxy.
+
+    A media image URL that is an absolute path inside that directory is read
+    from disk and returned by the authenticated ``media_player_proxy`` view, so
+    the files need not live in the publicly served ``www`` folder.
+    """
+
+    hass: HomeAssistant
+
+    def _local_media_art_path(self) -> Path | None:
+        url = getattr(self, "_attr_media_image_url", None)
+        if not url or not url.startswith("/"):
+            return None
+        root = Path(self.hass.config.path(LOCAL_MEDIA_ART_DIR)).resolve()
+        path = Path(url).resolve()
+        if root not in path.parents:
+            return None
+        return path
+
+    @property
+    def media_image_hash(self) -> str | None:
+        path = self._local_media_art_path()
+        if path is None:
+            return super().media_image_hash  # type: ignore[misc]
+        try:
+            stamp = f"{path}:{path.stat().st_mtime_ns}"
+        except OSError:
+            stamp = str(path)
+        return hashlib.sha256(stamp.encode()).hexdigest()[:16]
+
+    async def async_get_media_image(self) -> tuple[bytes | None, str | None]:
+        path = self._local_media_art_path()
+        if path is None:
+            return await super().async_get_media_image()  # type: ignore[misc]
+        try:
+            content = await self.hass.async_add_executor_job(path.read_bytes)
+        except OSError as err:
+            _LOGGER.debug("Cannot read media art %s: %s", path, err)
+            return None, None
+        return content, mimetypes.guess_type(path.name)[0] or "image/png"
+
+
+class _MediaPlayerTemplateBase(_LocalMediaArtMixin, TemplateEntity, MediaPlayerEntity):
     """Base class for template media players."""
 
     _attr_should_poll = False
@@ -748,7 +797,7 @@ def _feature_if(
     return feature if script_val else MediaPlayerEntityFeature(0)
 
 
-class MediaPlayerTemplateEntry(MediaPlayerEntity):
+class MediaPlayerTemplateEntry(_LocalMediaArtMixin, MediaPlayerEntity):
     """Template media player backed by a config entry.
 
     Uses raw Template objects and async_track_template_result for reactivity
