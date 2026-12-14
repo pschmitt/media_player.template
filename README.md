@@ -41,6 +41,25 @@ copy `custom_components/media_player_template/` into Home Assistant's
 |-------|-------------|
 | [Configuration](docs/configuration.md) | YAML example, supported state values and action variables |
 
+## Nix
+
+The flake packages the integration for NixOS. Add it to
+`services.home-assistant.customComponents`:
+
+```nix
+{
+  inputs.media-player-template.url = "github:pschmitt/media_player.template";
+
+  # in a NixOS module
+  services.home-assistant.customComponents = [
+    inputs.media-player-template.packages.${pkgs.stdenv.hostPlatform.system}.media_player_template
+  ];
+}
+```
+
+Or apply `inputs.media-player-template.overlays.default` and use
+`pkgs.home-assistant-custom-components.media_player_template`.
+
 ## License
 
 [MIT](LICENSE).
